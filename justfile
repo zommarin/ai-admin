@@ -32,3 +32,23 @@ sync:
 # Run the app
 run *args:
     uv run ai-admin {{args}}
+
+# Start n8n and postgres
+up *args:
+    docker compose up -d {{args}}
+
+# Stop services
+down *args:
+    docker compose down {{args}}
+
+# Show service logs
+logs *args:
+    docker compose logs -f {{args}}
+
+# Restart n8n
+restart:
+    docker compose restart n8n
+
+# Show service status
+ps:
+    docker compose ps
