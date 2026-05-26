@@ -1,9 +1,9 @@
 ---
-name: process-inbox
+name: process-email
 description: Scans Gmail for known vendor receipts and invoices, downloads PDFs with a normalized filename, files them under `invoices/<vendor>/`, and labels each processed message with both `Downloaded` and the vendor's own Gmail label. Also supports a catch-up mode that backfills the vendor label onto previously-processed messages. Use when the user says "process inbox", "process my inbox", "download invoices", "catch up labels", or names a specific vendor. The shared workflow (output conventions, search loop, PDF-parse rules, label policy, idempotency) lives in this file; the per-vendor parsing recipe lives in `vendors/<slug>.md` and is loaded on demand. Agents using this skill MUST update it whenever they observe a vendor format change, a new edge case, or a recurring vendor that lacks a handler — keeping the regexes, label mappings, and notes in sync with reality is part of every run, not a follow-up task.
 ---
 
-# process-inbox
+# process-email
 
 Automates the recurring bookkeeping chore of pulling vendor receipt PDFs out of Gmail and filing them under `invoices/<vendor>/` with a uniform filename, then marking the source emails as `Downloaded` so the same message is never processed twice.
 
@@ -25,7 +25,7 @@ Those names resolve to the **GongRzhe** local-stdio MCP server, registered as `g
 
 If the agent observes that tools with the `gmail_*` prefix are unavailable, the GongRzhe MCP is disabled. Re-enable it in `opencode.json` (`mcp.gmail.enabled = true`) and restart the opencode session before retrying.
 
-Google's `gmail_google_preview_*` tools may be present and useful for other workflows (thread/label/draft management, etc.) — both MCPs can run in parallel — but `process-inbox` must always use the `gmail_*` tools.
+Google's `gmail_google_preview_*` tools may be present and useful for other workflows (thread/label/draft management, etc.) — both MCPs can run in parallel — but `process-email` must always use the `gmail_*` tools.
 
 ## Output conventions (apply to every vendor)
 
@@ -36,15 +36,15 @@ Google's `gmail_google_preview_*` tools may be present and useful for other work
   - `<CURRENCY>` is the ISO 4217 code resolved from the symbol or token in the receipt: `$` / `US$` → `USD`, `€` → `EUR`, `£` → `GBP`, `kr` / `SEK` → `SEK`. When the PDF already prints an ISO code (e.g. `USD 132.00`, `7,041.40 SEK`), honour that directly.
   - `<VendorDisplayName>` matches the casing in the vendor handler file.
 - **Gmail labels** (two labels per processed message):
-  - The shared workflow label `Downloaded` — flags the message as filed by this skill so future runs skip it.
+  - The shared workflow label `Status/Downloaded` — flags the message as filed by this skill so future runs skip it.
   - The vendor-specific label declared in each handler's `Gmail label` field (e.g. `Vendors/Anthropic`, `Vendors/GitHub`). Resolve label IDs once per run with `gmail_get_or_create_label(<name>)` (it returns the existing label when one exists and only creates if missing — safe to call unconditionally). Apply both labels at the end of the run with `gmail_batch_modify_emails`, passing `addLabelIds: [<Downloaded>, <vendor>]`.
-- **Idempotency**: every handler's `Gmail query` must include `-label:Downloaded` so an already-processed message is not picked up again. A second run on a clean inbox should be a no-op.
+- **Idempotency**: every handler's `Gmail query` must include `-label:Status/Downloaded` so an already-processed message is not picked up again. A second run on a clean inbox should be a no-op.
 
 ## Shared workflow (run for each vendor handler)
 
 > **Search scope: all mail, not just INBOX.** None of the handler queries include `in:inbox`, and none of them ever should. Gmail's default search scope (no `in:` clause) is "all mail except Spam and Trash" — which deliberately includes archived messages. If a handler query adds `in:inbox`, every archived receipt for that vendor will silently disappear from the result set.
 
-1. **Read the handler file**: `Read .agents/skills/process-inbox/vendors/<slug>.md` for the vendor you are about to process. It contains the canonical Gmail query, attachment pattern, date source, amount source, and any vendor-specific notes.
+1. **Read the handler file**: `Read .agents/skills/process-email/vendors/<slug>.md` for the vendor you are about to process. It contains the canonical Gmail query, attachment pattern, date source, amount source, and any vendor-specific notes.
 2. `gmail_search_emails` with the handler's `Gmail query`, `maxResults: 500`. The Gmail MCP tool caps each call at ~500 rows; if you ever hit that cap, paginate with `before:YYYY/MM/DD` windowing.
 3. Filter the hit list to messages whose subject **starts with** the handler's `Subject prefix`. This drops user-forwarded copies (`Fwd:`, `Re:`).
 4. **Dedupe**: if a vendor sends the same receipt to multiple addresses, keep the one whose `From:` matches the handler's `Sender (sanity)` field and drop the rest.
@@ -56,14 +56,25 @@ Google's `gmail_google_preview_*` tools may be present and useful for other work
 
 `gmail_download_attachment` accepts `filename` and `savePath` directly — never use `mv` to rename afterwards for the body-parseable case.
 
+### Link-based PDF downloads (no attachment)
+
+Some vendors (e.g. Bolt) do not attach a PDF — the receipt email body contains a link to an externally-hosted PDF. For these handlers the `Attachment pattern` field is set to `link` and a `PDF link pattern` field provides the regex to extract the URL from the HTML body.
+
+Workflow differences for link-based handlers:
+
+1. **Skip step 7** (`gmail_download_attachment`). Instead, extract the PDF URL from the HTML body using the handler's `PDF link pattern`.
+2. The link may be wrapped in an email-tracking redirect (e.g. AWS SES `awstrack.me`). The handler specifies whether to follow the redirect or to extract the real URL from the tracking wrapper. Most handlers embed the real URL as a URL-encoded path segment inside the tracking link — decode it with percent-decoding.
+3. Download the PDF with `curl -sL -o <target-path> "<url>"` (follows redirects). Verify the result is a valid PDF with `file <target-path>` — it must report `PDF document`.
+4. All other steps (search, dedupe, filename building, labelling, commit) remain identical.
+
 ## Commit policy
 
-Every `process-inbox` run that produces new PDFs **must commit them before finishing**, even when the user did not explicitly say "commit". Leaving filed invoices uncommitted strands them in the working tree where the next run can't tell processed from unprocessed.
+Every `process-email` run that produces new PDFs **must commit them before finishing**, even when the user did not explicitly say "commit". Leaving filed invoices uncommitted strands them in the working tree where the next run can't tell processed from unprocessed.
 
 Commit kinds (keep separate):
 
 1. **Invoice-PDF commits** — one per vendor. Subject: `invoices(<slug>): add <N> invoices <YYYY-MM> to <YYYY-MM>`. Stage only `invoices/<slug>/`.
-2. **Skill-update commits** — for any handler / registry / workflow edits. Subject prefix: `docs(process-inbox): …`. Keep separate from invoice PDFs.
+2. **Skill-update commits** — for any handler / registry / workflow edits. Subject prefix: `docs(process-email): …`. Keep separate from invoice PDFs.
 
 ### When the canonical filename can't be built from the email body
 
@@ -90,10 +101,9 @@ For each vendor handler:
 
 ## Vendor registry
 
-_No vendors configured yet. Add vendors using the template at `vendors/TEMPLATE.md`._
-
-| Slug | Vendor display | Brief | Gmail label | Parse | Handler |
-| ---- | -------------- | ----- | ----------- | ----- | ------- |
+| Slug   | Vendor display | Brief              | Gmail label    | Parse | Handler              |
+| ------ | -------------- | ------------------ | -------------- | ----- | -------------------- |
+| `bolt` | Bolt           | Taxi ride receipts | `Vendors/Bolt` | link  | `vendors/bolt.md`    |
 
 ## Adding a new vendor
 

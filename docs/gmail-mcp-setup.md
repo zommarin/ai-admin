@@ -8,7 +8,7 @@ Three MCP servers work together:
 
 - **Google Gmail MCP** (`gmail_google_preview_*` tool prefix): label management, draft creation, thread reads, label CRUD. No attachment download, no direct send.
 - **Google Drive MCP** (`drive_google_preview_*` tool prefix): file search, metadata, content read, copy, create, permissions.
-- **GongRzhe Gmail MCP** (`gmail_*` tool prefix): kept for `download_attachment`, `batch_modify_emails`, `get_or_create_label`, `search_emails`, `read_email`, filter management. The `process-inbox` skill targets this MCP specifically.
+- **GongRzhe Gmail MCP** (`gmail_*` tool prefix): kept for `download_attachment`, `batch_modify_emails`, `get_or_create_label`, `search_emails`, `read_email`, filter management. The `process-email` skill targets this MCP specifically.
 
 ## Tool gap: Google MCP vs GongRzhe
 
