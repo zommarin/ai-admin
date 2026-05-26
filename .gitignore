@@ -1,1 +1,12 @@
 .claude/settings.local.json
+/.playwright-mcp/
+.idea/
+.direnv/
+.envrc.local
+.uv-cache/
+.venv/
+__pycache__/
+*.pyc
+tmp/
+invoices/**
+!invoices/.gitkeep

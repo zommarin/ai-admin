@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose ps)",
+      "Bash(uv add:*)"
+    ]
+  },
+  "mcpServers": {
+    "gmail": {
+      "command": "uv",
+      "args": ["--directory", "/Users/az/src/zommarin/ai-admin", "run", "gmail-mcp"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ]
+    }
+  }
+}

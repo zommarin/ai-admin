@@ -52,3 +52,17 @@ restart:
 # Show service status
 ps:
     docker compose ps
+
+# Run Gmail MCP server (stdio transport for Claude Code)
+gmail-mcp:
+    uv run gmail-mcp
+
+# Authenticate Gmail MCP (first-time OAuth setup)
+gmail-auth:
+    uv run python -c "from ai_admin.gmail_mcp.auth import get_credentials; get_credentials()"
+
+# --- Invoice processing ---
+
+# list all vendor invoice directories
+invoice-vendors:
+    @ls -1 invoices/ | grep -v .gitkeep

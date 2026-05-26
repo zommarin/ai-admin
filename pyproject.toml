@@ -4,10 +4,16 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "google-api-python-client>=2.192.0",
+    "google-auth>=2.49.1",
+    "google-auth-oauthlib>=1.3.0",
+    "mcp>=1.26.0",
+]
 
 [project.scripts]
 ai-admin = "ai_admin.main:main"
+gmail-mcp = "ai_admin.gmail_mcp.server:mcp.run"
 
 [build-system]
 requires = ["hatchling"]
